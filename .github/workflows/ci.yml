@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.compiler }} / ${{ matrix.rounding.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        rounding:
+          - name: floor-plus-one
+            flag: ""
+          - name: ceil
+            flag: -DHWT_ROUND_CEIL
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        run: >-
+          ${{ matrix.compiler }} -std=c99 -Wall -Wextra -Wpedantic -Werror
+          -O1 -g -fsanitize=address,undefined -DHWT_ENABLE_CLOCK_INJECTION
+          ${{ matrix.rounding.flag }} hwtimer.c test_hwtimer.c -o test
+          && ./test
+      - name: Stress test
+        run: >-
+          ${{ matrix.compiler }} -std=c99 -Wall -Wextra -Wpedantic -Werror
+          -O1 -g -fsanitize=address,undefined -DHWT_ENABLE_CLOCK_INJECTION
+          ${{ matrix.rounding.flag }} hwtimer.c stress.c -o stress
+          && ./stress
+
+  portability:
+    name: C99 and C++ header
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Strict C99 build
+        run: gcc -std=c99 -Wall -Wextra -Wpedantic -Werror -O2 -c hwtimer.c
+      - name: C++11 header check
+        run: g++ -x c++ -std=c++11 -Wall -Wextra -Wpedantic -Werror -include hwtimer.h -fsyntax-only /dev/null
